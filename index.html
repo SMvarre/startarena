@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StratArena prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: competitive but trustworthy: an esports scoreboard a trader would respect
+   IDEA: a league table plus collectible trading cards for strategies
+   PICTURE: the season podium, three medal cards with equity sparklines on a cobalt field
+   COLOUR+TYPE: white/ink, cobalt field, market green/red, medal gold/silver/bronze; Sora + Inter
+   LAYOUT: header, season band with podium, leaderboard + progress rail; other views by hash */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b0f1e);--card:light-dark(#fff,#141a30);--ink:light-dark(#12162e,#eef0fa);--mute:light-dark(#5a6182,#9aa2c4);--line:light-dark(#e4e7f1,#252c4a);--soft:light-dark(#f2f4fb,#111730);--brand:light-dark(#2f43e0,#3346d8);--up:light-dark(#0b8f68,#33d6a3);--down:light-dark(#d23a3a,#ff7070);--hot:#ff5a36;--gold:#f2b705;--silver:#a8b3c6;--bronze:#c9783c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Sora,Inter,sans-serif;line-height:1.1;margin:0;text-wrap:balance}
+p{margin:0}.num{font-variant-numeric:tabular-nums;white-space:nowrap}.mute{color:var(--mute)}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.up{color:var(--up)}.down{color:var(--down)}[hidden]{display:none!important}
+.btn{min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:600;display:inline-flex;align-items:center;gap:8px}
+.btn.pri{background:var(--brand);border-color:var(--brand);color:#fff}
+.fig{position:relative;min-height:220px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}html{scroll-padding-top:80px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0!important;padding:3px 0!important;padding-inline-start:8em!important;text-align:start!important}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-logo" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#2f43e0"/><path d="M7 22l5-6 4 3 8-10" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="24" cy="9" r="2.8" fill="#ff5a36"/></symbol>
+<symbol id="i-flame" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2c1 4-3 5.5-3 9.5a3 3 0 0 0 6 0c0-1.2-.5-2-1-3 3 1.5 5 4.2 5 7.5A7 7 0 0 1 5 16c0-5.5 5.5-8 7-14z"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path fill="currentColor" d="M12 4l8 10h-5v6H9v-6H4z"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+</svg>
+
+<style>
+.top{position:sticky;top:0;z-index:30;background:var(--bg);border-bottom:1px solid var(--line);padding:0 max(5vw,16px)}
+.top .in{max-width:1240px;margin:0 auto;display:flex;align-items:center;gap:18px;min-height:64px;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:10px;font:800 20px Sora,sans-serif;color:var(--ink);text-decoration:none}
+nav.main{display:flex;gap:4px;overflow-x:auto;flex:1}
+nav.main a{flex:none;padding:10px 14px;border-radius:9px;color:var(--mute);text-decoration:none;font-weight:600;font-size:15px}
+nav.main a[aria-current=page]{background:var(--soft);color:var(--ink)}
+.mechip{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);padding:5px 14px 5px 5px;border:1px solid var(--line);border-radius:999px;font-size:14px;line-height:1.2}
+.mechip b{display:block}
+@media(max-width:760px){nav.main{order:3;flex-basis:100%;padding-bottom:8px}.mechip{margin-left:auto}}
+</style>
+<header class="top"><div class="in">
+  <a class="logo" href="#arena"><svg width="32" height="32"><use href="#i-logo"/></svg>StratArena</a>
+  <nav class="main" aria-label="Main">
+    <a href="#arena">Arena</a><a href="#quests">My progress</a><a href="#submit">Submit strategy</a><a href="#karma">How karma works</a>
+  </nav>
+  <a class="mechip" href="#quests" id="mechip"><span id="meRingSm"></span><span><b id="meLvl">Loading</b><span class="mute num" id="meKarma"></span></span></a>
+</div></header>
+
+<!-- ===================== ARENA ===================== -->
+<div id="v-arena" class="view">
+<style>
+.season{background:var(--brand);color:#fff;background-image:linear-gradient(rgba(255,255,255,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.07) 1px,transparent 1px);background-size:44px 44px}
+.season .head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:20px 40px;align-items:end}
+.season h1{font-size:clamp(32px,5vw,52px);font-weight:800}
+.season .sub{opacity:.88;margin-top:10px;max-width:60ch}
+.facts{display:flex;gap:28px;flex-wrap:wrap}.facts b{display:block;font:700 28px Sora,sans-serif}.facts span{font-size:14px;opacity:.82}
+.podium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,2vw,24px);align-items:end;margin-top:34px}
+.pc{display:block;width:100%;text-align:left;background:var(--card);color:var(--ink);border:0;border-radius:16px;padding:18px;box-shadow:0 14px 34px rgba(4,10,60,.28);transition:transform .2s}
+.pc:hover{transform:translateY(-4px)}
+.pc .row{display:flex;align-items:center;gap:12px}
+.medal{flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font:800 18px Sora,sans-serif;color:#1b1b1b;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}
+.pc h3{font-size:18px}.pc .by{font-size:13px;color:var(--mute)}
+.pc .big{display:flex;justify-content:space-between;align-items:end;margin-top:14px;gap:10px}
+.pc .big b{font:800 30px Sora,sans-serif;line-height:1}.pc .big small{display:block;font-size:12px;color:var(--mute)}
+.pc .sp{height:46px;margin-top:10px}.pc .sp svg{width:100%;height:100%}
+.step{border-radius:0 0 12px 12px;background:rgba(255,255,255,.16);display:grid;place-items:center;font:800 22px Sora,sans-serif;color:rgba(255,255,255,.9)}
+.col.r1 .step{height:72px}.col.r2 .step{height:46px}.col.r3 .step{height:28px;font-size:16px}
+.note{font-size:13px;opacity:.8;margin-top:18px}
+@media(max-width:720px){.podium{grid-template-columns:minmax(0,1fr)}.col.r1{order:-1}.step{display:none}}
+</style>
+<section class="season band"><div class="wrap">
+  <div class="head">
+    <div><p class="kicker" id="seasonLabel">Season 4</p><h1>The strategy arena</h1>
+      <p class="sub">Strategies climb on forward-tested results, community votes and staying power. Backtests are shown, but they earn no karma.</p></div>
+    <div class="facts"><div><b class="num" id="fStrats">312</b><span>strategies competing</span></div><div><b class="num" id="fDays">–</b><span>days left in season</span></div><div><b class="num">Top 20%</b><span>promoted a division</span></div></div>
+  </div>
+  <div class="podium" id="podium"></div>
+  <p class="note">Prototype with sample data. Names, figures and curves are made up.</p>
+</div></section>
+
+<style>
+.board{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:28px;align-items:start}
+@media(max-width:1020px){.board{grid-template-columns:minmax(0,1fr)}}
+.controls{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-bottom:12px}
+.seg{display:inline-flex;flex-wrap:wrap;background:var(--soft);border-radius:11px;padding:4px;gap:2px}
+.seg button{border:0;background:transparent;min-height:38px;padding:0 13px;border-radius:8px;font-weight:600;font-size:15px;color:var(--mute)}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.14)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.chip{min-height:36px;border-radius:999px;border:1px solid var(--line);background:var(--card);padding:0 14px;font-size:14px;font-weight:600}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.search{min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 14px;background:var(--card);font-size:16px;flex:1 1 200px}
+table.lb{width:100%;border-collapse:collapse}
+.lb th{font-size:13px;color:var(--mute);font-weight:600;text-align:right;padding:10px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.lb td{padding:12px 8px;border-bottom:1px solid var(--line);text-align:right;vertical-align:middle}
+.lb th:nth-child(2),.lb td:nth-child(2),.lb th:first-child,.lb td:first-child{text-align:left}
+.lb tbody tr:hover td{background:var(--soft)}
+.rk b{font:700 18px Sora,sans-serif}.delta{display:block;font-size:12px;font-weight:700}
+.sname{border:0;background:none;padding:0;font-weight:700;font-size:16px;text-align:left;color:var(--ink)}.sname:hover{color:var(--brand);text-decoration:underline}
+.meta{display:block;color:var(--mute);font-size:13px}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;background:var(--soft);color:var(--mute);white-space:nowrap;vertical-align:1px}
+.pill i{width:8px;height:8px;border-radius:50%}
+.pill.live{background:color-mix(in srgb,var(--up) 14%,transparent);color:var(--up)}
+.vote{min-height:40px;min-width:68px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:700;display:inline-flex;align-items:center;gap:6px;justify-content:center}
+.vote[aria-pressed=true]{background:var(--brand);color:#fff;border-color:var(--brand)}
+.streak{display:inline-flex;align-items:center;gap:3px;font-weight:700}.streak svg{color:var(--hot)}.streak.zero svg{color:var(--line)}
+.empty{padding:40px 10px;text-align:center;color:var(--mute)}
+.rail{display:grid;gap:18px}
+.panel{border:1px solid var(--line);border-radius:16px;padding:18px;background:var(--card)}
+.panel h3{font-size:17px;margin-bottom:12px}
+.bar{height:8px;border-radius:99px;background:var(--soft);overflow:hidden}.bar i{display:block;height:100%;background:var(--brand);border-radius:inherit}
+.q{display:grid;gap:6px;padding:12px 0;border-top:1px solid var(--line)}.q:first-of-type{border-top:0;padding-top:0}
+.q .t{display:flex;justify-content:space-between;gap:10px;font-weight:600;font-size:15px}.q .t span{color:var(--hot);white-space:nowrap;font-size:13px}
+.q small{color:var(--mute);font-size:13px}
+.feed{list-style:none;margin:0;padding:0;font-size:14px}.feed li{padding:8px 0;border-top:1px solid var(--line)}.feed li:first-child{border-top:0}
+.feed time{color:var(--mute);font-size:13px;margin-left:6px}
+</style>
+<section class="band"><div class="wrap board">
+  <div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Board"><button data-tab="s" aria-pressed="true">Strategies</button><button data-tab="c" aria-pressed="false">Creators</button></div>
+      <div class="seg" role="group" aria-label="Ranking" id="periodSeg"><button data-period="season" aria-pressed="true">Season</button><button data-period="week" aria-pressed="false">This week</button><button data-period="rising" aria-pressed="false">Rising</button><button data-period="voted" aria-pressed="false">Most voted</button></div>
+      <input class="search" id="search" type="search" placeholder="Search strategy, creator or instrument" aria-label="Search">
+    </div>
+    <div class="chips" id="chips"></div>
+    <div id="boardOut"><p class="empty">Loading the leaderboard…</p></div>
+  </div>
+  <aside class="rail">
+    <div class="panel" id="railMe"></div>
+    <div class="panel"><h3>Weekly quests</h3><div id="railQuests"></div><p style="margin-top:12px"><a href="#quests">All quests and badges</a></p></div>
+    <div class="panel"><h3>Live in the arena</h3><ul class="feed" id="feed"></ul></div>
+  </aside>
+</div></section>
+</div>
+
+<!-- ===================== QUESTS / PROGRESS ===================== -->
+<div id="v-quests" class="view" hidden>
+<style>
+.ptop{background:var(--soft);border-bottom:1px solid var(--line)}
+.ptop h1{font-size:clamp(30px,4vw,44px)}
+.grid2{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:880px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.profile{display:flex;gap:20px;align-items:center;flex-wrap:wrap;margin-top:22px}
+.profile .lv{font:800 26px Sora,sans-serif}
+.ladder{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.ladder li{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-radius:10px;background:var(--soft);font-weight:600}
+.ladder li.on{outline:2px solid var(--brand);background:var(--card)}
+.ladder li small{color:var(--mute);font-weight:500}
+.badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px}
+.badge{text-align:center;padding:14px 10px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.badge b{display:block;font-size:14px;margin-top:6px}.badge small{display:block;color:var(--mute);font-size:12px;line-height:1.35;margin-top:4px}
+.badge.locked{opacity:.5;filter:grayscale(1)}
+.mine td small{display:block;color:var(--mute)}
+</style>
+<section class="band ptop"><div class="wrap">
+  <h1>My progress</h1>
+  <div class="profile" id="profile"></div>
+</div></section>
+<section class="band"><div class="wrap grid2">
+  <div class="panel"><h3>Quests</h3><div id="allQuests"></div></div>
+  <div class="panel"><h3>Season divisions</h3><ul class="ladder" id="ladder"></ul>
+    <p class="mute" style="font-size:14px;margin-top:12px">At season end, the top 20% of each division move up and the bottom 20% move down. Division is set by your best strategy's Arena score.</p></div>
+</div></section>
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2 style="font-size:24px;margin-bottom:14px">Badges</h2><div class="badges" id="badgeGrid"></div>
+  <h2 style="font-size:24px;margin:34px 0 14px">My strategies</h2><div id="mine"></div>
+</div></section>
+</div>
+
+<!-- ===================== SUBMIT ===================== -->
+<div id="v-submit" class="view" hidden>
+<style>
+.sub-grid{display:grid;grid-template-columns:minmax(0,640px) minmax(0,1fr);gap:40px;align-items:start}
+@media(max-width:900px){.sub-grid{grid-template-columns:minmax(0,1fr)}}
+.form{display:grid;gap:16px}
+.form label{font-weight:600;display:grid;gap:6px;font-size:15px}
+.form input,.form select,.form textarea{min-height:44px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--card);font-size:16px;font-weight:400}
+.form textarea{min-height:110px;resize:vertical}
+.form .hint{font-weight:400;color:var(--mute);font-size:13px}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media(max-width:560px){.row2{grid-template-columns:minmax(0,1fr)}}
+.radios{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.radios label{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:12px;font-weight:600;cursor:pointer}
+.radios label:has(input:checked){border-color:var(--brand);background:color-mix(in srgb,var(--brand) 7%,transparent)}
+.radios input{min-height:auto;margin-top:4px}
+.err{color:var(--down);font-size:14px;font-weight:600}
+.howto{list-style:none;margin:0;padding:0;counter-reset:s;display:grid;gap:18px}
+.howto li{counter-increment:s;display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px}
+.howto li::before{content:counter(s);width:40px;height:40px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font:700 17px Sora,sans-serif}
+.done{border:2px solid var(--up);border-radius:16px;padding:20px;display:grid;gap:8px}
+</style>
+<section class="band ptop"><div class="wrap"><h1>Submit a strategy</h1><p class="mute" style="margin-top:8px">New strategies enter a 14-day forward test before they appear in the arena.</p></div></section>
+<section class="band"><div class="wrap sub-grid">
+  <form class="form" id="subForm" novalidate>
+    <label>Strategy name<input name="name" required maxlength="60" placeholder="e.g. Nifty Opening Range Breakout"></label>
+    <div class="row2">
+      <label>Category<select name="category" id="catSel"></select></label>
+      <label>Exchange<select name="exchange"><option>NSE F&amp;O</option><option>NSE cash</option><option>BSE</option><option>MCX</option></select></label>
+    </div>
+    <label>Instruments<input name="instruments" placeholder="NIFTY, BANKNIFTY weekly options"></label>
+    <label>How it works<span class="hint">Entry, exit and risk rules in plain words. Subscribers see this.</span><textarea name="description" maxlength="600"></textarea></label>
+    <div class="row2">
+      <label>Declared max drawdown (%)<span class="hint">Breaching it costs karma.</span><input name="maxDD" type="number" min="1" max="60" step="0.5" value="8"></label>
+      <label>Minimum capital (₹)<span class="hint">Per subscriber deploy.</span><input name="minCapital" type="number" min="10000" step="5000" value="100000"></label>
+    </div>
+    <fieldset style="border:0;padding:0;margin:0;display:grid;gap:8px"><legend style="font-weight:600;margin-bottom:8px">Forward-test mode</legend>
+      <div class="radios"><label><input type="radio" name="mode" value="paper" checked><span>Paper trading<br><span class="hint">Simulated fills. Earns karma at 0.7×.</span></span></label>
+      <label><input type="radio" name="mode" value="live"><span>Broker-verified live<br><span class="hint">Real fills via broker API. Full karma.</span></span></label></div>
+    </fieldset>
+    <label>Monthly fee (₹)<span class="hint">0 for free. Paid listings unlock at Trader level.</span><input name="fee" type="number" min="0" step="100" value="0"></label>
+    <p class="err" id="subErr" role="alert"></p>
+    <div><button class="btn pri" type="submit">Submit for forward test</button></div>
+  </form>
+  <div>
+    <div class="panel" id="subDone" hidden></div>
+    <div class="panel"><h3>What happens next</h3>
+      <ol class="howto">
+        <li><div><b>Qualifier</b><p class="mute">14 trading days and at least 20 trades in forward test. Your strategy is visible on your profile only.</p></div></li>
+        <li><div><b>Enters the arena</b><p class="mute">It is placed in Bronze and starts earning performance, community and adoption karma.</p></div></li>
+        <li><div><b>Climb</b><p class="mute">Weekly scoring, streaks and season promotion. Locking logic mid-season keeps rankings fair: edits restart the season record.</p></div></li>
+      </ol></div>
+  </div>
+</div></section>
+</div>
+
+<!-- ===================== KARMA RULES ===================== -->
+<div id="v-karma" class="view" hidden>
+<style>
+.kgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:24px}
+@media(max-width:900px){.kgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:480px){.kgrid{grid-template-columns:minmax(0,1fr)}}
+.kc{border-radius:16px;padding:18px;background:var(--card);border:1px solid var(--line);border-top:6px solid var(--c)}
+.kc b{font:800 34px Sora,sans-serif;color:var(--c)}.kc h3{font-size:18px;margin:4px 0 6px}.kc p{font-size:15px;color:var(--mute)}
+.tbl{width:100%;border-collapse:collapse}.tbl th,.tbl td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.tbl th{font-size:13px;color:var(--mute)}.tbl td:last-child,.tbl th:last-child{text-align:right;white-space:nowrap}
+pre{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:16px;font-size:13.5px;line-height:1.6;margin:0}
+.copyrow{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:8px 0}
+</style>
+<section class="band ptop"><div class="wrap">
+  <h1>Karma rewards strategies that survive real markets</h1>
+  <p class="mute" style="margin-top:10px;max-width:70ch">Every strategy earns karma from four sources each week. Creator karma is the sum across their strategies plus reviews. Arena score, used for ranking, is the season's risk-adjusted slice of it.</p>
+  <div class="kgrid">
+    <div class="kc" style="--c:var(--brand)"><b>40%</b><h3>Performance</h3><p>Forward-test results only: Sharpe and return ÷ max drawdown, scored weekly.</p></div>
+    <div class="kc" style="--c:var(--hot)"><b>25%</b><h3>Community</h3><p>Upvotes weighted by the voter's level, and reviews other users mark helpful.</p></div>
+    <div class="kc" style="--c:var(--up)"><b>20%</b><h3>Adoption</h3><p>Subscribers and forks that are still active after 30 days.</p></div>
+    <div class="kc" style="--c:var(--gold)"><b>15%</b><h3>Consistency</h3><p>Green-week streaks, with a multiplier up to 1.5× at 10 weeks.</p></div>
+  </div>
+</div></section>
+<section class="band"><div class="wrap grid2">
+  <div><h2 style="font-size:24px;margin-bottom:12px">Earning karma</h2>
+    <table class="tbl"><thead><tr><th>Action</th><th>Karma</th></tr></thead><tbody>
+      <tr><td>Green week (positive risk-adjusted return)</td><td class="up">+40</td></tr>
+      <tr><td>Upvote from Rookie / Analyst / Quant and above</td><td class="up">+1 / +2 / +3</td></tr>
+      <tr><td>Your review marked helpful</td><td class="up">+5</td></tr>
+      <tr><td>Subscriber still active after 30 days</td><td class="up">+8</td></tr>
+      <tr><td>Fork still running after 30 days</td><td class="up">+10</td></tr>
+      <tr><td>Season podium finish</td><td class="up">+500</td></tr>
+    </tbody></table>
+    <h2 style="font-size:24px;margin:30px 0 12px">Losing karma</h2>
+    <table class="tbl"><thead><tr><th>Event</th><th>Effect</th></tr></thead><tbody>
+      <tr><td>Drawdown goes past the declared maximum</td><td class="down">−150</td></tr>
+      <tr><td>Strategy logic edited mid-season</td><td class="down">Season record reset</td></tr>
+      <tr><td>Vote rings or duplicate accounts detected</td><td class="down">Votes voided, −300</td></tr>
+      <tr><td>No trades for 30 days</td><td class="down">−5% a week</td></tr>
+    </tbody></table>
+  </div>
+  <div><h2 style="font-size:24px;margin-bottom:12px">Levels</h2><ul class="ladder" id="levelLadder"></ul>
+    <h2 style="font-size:24px;margin:30px 0 12px">Fair-play rules</h2>
+    <ul style="margin:0;padding-left:20px;display:grid;gap:8px">
+      <li>Backtests are displayed but never earn karma, so overfitting does not pay.</li>
+      <li>Ranking needs 14 trading days and 20 trades of forward test.</li>
+      <li>Only verified accounts can vote; Rookie votes count least.</li>
+      <li>Live broker-verified results earn full karma; paper results earn 0.7×.</li>
+      <li>Every listing shows risk disclosures; past results do not guarantee future returns.</li>
+    </ul></div>
+</div></section>
+<section class="band" style="padding-top:0"><div class="wrap">
+  <div class="copyrow"><h2 style="font-size:24px">For the backend team: API this prototype expects</h2><button class="btn" id="copyApi">Copy</button></div>
+  <p class="mute" style="margin-bottom:12px">The page calls these routes through one <code>api()</code> helper. Set <code>API_BASE</code> and <code>USE_MOCK = false</code> at the top of the script to switch from mock data to your server.</p>
+<pre id="apiText">GET  /api/leaderboard?period=season|week|rising|voted&amp;category=All&amp;q=
+     → { season, items: [Strategy & { rank }] }
+GET  /api/creators                     → [Creator]
+GET  /api/strategies/:id               → Strategy & { creator, curve[], karmaBreakdown, reviews[] }
+POST /api/strategies/:id/vote          → { upvotes, voted, creatorKarma }
+POST /api/strategies                   body { name, category, exchange, instruments, description,
+                                              maxDD, minCapital, mode: "paper"|"live", fee }
+                                       → { id, status: "qualifying", qualifiesInDays }
+GET  /api/me                           → { name, handle, xp, karma, division, streak, badges[], strategies[] }
+GET  /api/quests                       → [{ id, title, desc, progress, goal, xp, ends }]
+GET  /api/feed                         → [{ who, what, ago }]
+
+Strategy { id, name, category, instruments, ret, maxDD, sharpe, winRate, subscribers,
+           upvotes, streak, mode, rankDelta, minCapital, fee, arenaScore, division, voted }
+Creator  { id, name, handle, karma, level, division, strategies, subscribers }</pre>
+</div></section>
+</div>
+
+<!-- ===================== DRAWER ===================== -->
+<style>
+.scrim{position:fixed;inset:0;background:rgba(5,8,20,.5);z-index:40;opacity:0;pointer-events:none;transition:opacity .2s}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(580px,100%);background:var(--bg);z-index:41;transform:translateX(102%);transition:transform .25s;overflow-y:auto;padding:22px clamp(16px,3vw,28px) 40px;border-left:1px solid var(--line)}
+body.open{overflow:hidden}body.open .scrim{opacity:1;pointer-events:auto}body.open .drawer{transform:none}
+.dhead{display:flex;justify-content:space-between;gap:12px;align-items:start}
+.dhead h2{font-size:26px}.x{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;flex:none}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0}
+@media(max-width:520px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.stat{background:var(--soft);border-radius:12px;padding:10px 12px}.stat span{font-size:12.5px;color:var(--mute);display:block}.stat b{font:700 18px Sora,sans-serif}
+.curve{min-height:200px;color:var(--mute)}.curve text{fill:var(--mute);font-size:11px}
+.kb{display:grid;gap:8px;margin-top:8px}.kb div{display:grid;grid-template-columns:110px minmax(0,1fr) 52px;gap:10px;align-items:center;font-size:14px}
+.kb .bar{height:10px}.kb b{text-align:right}
+.acts{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}
+.rev{border-top:1px solid var(--line);padding:12px 0;font-size:15px}.rev small{color:var(--mute)}
+.creator{display:flex;gap:12px;align-items:center;margin-top:10px}
+.av{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font:700 15px Sora,sans-serif;color:#fff;flex:none}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,140px);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:600;z-index:60;transition:transform .25s;max-width:calc(100% - 32px)}
+.toast.show{transform:translate(-50%,0)}
+</style>
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-label="Strategy details" aria-hidden="true"></aside>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+/* ---------- backend switch ---------- */
+const API_BASE = '';      // e.g. 'https://api.yourdomain.com'
+const USE_MOCK = true;    // set false once the backend serves the routes listed on the Karma page
+
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const inr = n => '₹' + Number(n).toLocaleString('en-IN');
+const fmt = n => Number(n).toLocaleString('en-IN');
+const pct = (n, sign = true) => (sign && n > 0 ? '+' : '') + Number(n).toFixed(1) + '%';
+
+/* ---------- reference data ---------- */
+const LEVELS = [['Rookie',0],['Analyst',500],['Trader',1500],['Quant',4000],['Market Wizard',10000],['Legend',25000]];
+const DIVS = ['Bronze','Silver','Gold','Platinum','Diamond'];
+const DIVC = {Bronze:'var(--bronze)',Silver:'var(--silver)',Gold:'var(--gold)',Platinum:'#4fc3b2',Diamond:'#6f9bff'};
+const BADGES = [
+  ['first','First green week','Finish a week with positive risk-adjusted return','#0b8f68'],
+  ['iron','Iron hands','Stay under declared max drawdown all season','#5a6182'],
+  ['streak','Hot streak','Five green weeks in a row','#ff5a36'],
+  ['crowd','Crowd favourite','100 upvotes from Analyst level or higher','#2f43e0'],
+  ['fork','Fork master','10 forks still running after 30 days','#8a5cf0'],
+  ['mentor','Mentor','25 reviews marked helpful','#c9783c'],
+  ['podium','Podium','Top three finish in a season','#f2b705'],
+  ['survivor','Survivor','Ranked through three full seasons','#4fc3b2']];
+const AVC = ['#2f43e0','#ff5a36','#0b8f68','#8a5cf0','#c9783c','#d23a7a','#1d8fd0','#5a6182'];
+const C = {};
+[['c1','Ananya Rao','theta_queen',6840],['c2','Kabir Mehta','kabir_m',5210],['c3','Priya Nair','condor_priya',7420],['c4','Rohan Das','gapgo_rohan',2960],
+ ['c5','Sneha Kulkarni','sneha_q',2380],['c6','Arjun Iyer','arjun920',3310],['c7','Fatima Shaikh','crude_fs',1720],['c8','Vikram Joshi','vj_pairs',1460],
+ ['c9','Meera Pillai','expiry_meera',1290],['c10','Karthik Reddy','kr_swing',640],['c11','Ishaan Gupta','ishaan_vix',880],['c12','Divya Menon','orb_divya',420]]
+ .forEach(([id,name,handle,karma],i) => C[id] = {id,name,handle,karma,color:AVC[i % AVC.length]});
+
+// id, name, creator, category, instruments, ret%, maxDD%, sharpe, win%, subs, upvotes, streak, mode, rankDelta, minCap, fee, description
+const RAW = [
+ ['s1','Theta Harvest BN','c1','Option selling','BANKNIFTY weekly',14.2,4.1,2.8,71,1240,532,9,'live',0,250000,0,'Sells weekly strangles near 16 delta, adjusts when one leg doubles, flat by Thursday close.'],
+ ['s2','Momentum Pulse 15m','c2','Directional','NIFTY futures',18.9,9.8,2.1,54,860,410,6,'live',-1,150000,999,'15-minute breakout with volume filter and ATR trailing stop.'],
+ ['s3','Iron Condor Weekly','c3','Option selling','FINNIFTY weekly',9.7,3.2,2.6,78,2010,688,12,'live',1,200000,0,'Defined-risk condors placed Monday, managed at 50% profit or 2x credit.'],
+ ['s4','Gap and Go Equity','c4','Intraday equity','NSE F&O stocks',11.4,6.5,1.9,49,430,214,4,'paper',2,100000,0,'Trades opening gaps above 1.5% with first 5-minute candle confirmation.'],
+ ['s5','Mean Revert Midcap','c5','Mean reversion','NIFTY Midcap 150',7.9,5.0,1.7,62,315,190,3,'live',-2,300000,499,'Buys 3-sigma oversold midcaps, exits at the 20-day mean.'],
+ ['s6','Straddle Sniper 920','c6','Option selling','NIFTY weekly',12.8,11.2,1.5,66,1530,301,2,'live',-3,180000,0,'Classic 9:20 short straddle with 25% per-leg stop loss.'],
+ ['s7','Crude Breakout','c7','Directional','MCX crude oil',15.1,12.9,1.4,41,220,156,1,'paper',1,120000,0,'Trades range breaks after the US inventory report window.'],
+ ['s8','Pairs Bank Spread','c8','Arbitrage','HDFCBANK / ICICIBANK',6.2,2.9,2.0,58,180,98,7,'paper',4,400000,0,'Cointegration-based pair, enters at 2 z-score, exits at mean.'],
+ ['s9','Expiry Day Scalper','c9','Scalping','BANKNIFTY expiry',8.8,9.1,1.2,52,640,120,0,'live',-4,100000,299,'Scalps ATM premium decay on expiry afternoon with hard time exit.'],
+ ['s10','Trend Rider Swing','c10','Directional','NIFTY 100 stocks',5.4,4.4,1.3,47,95,64,2,'paper',3,200000,0,'Weekly 20/50 EMA trend filter, holds 1 to 4 weeks.'],
+ ['s11','VIX Hedge Butterfly','c11','Option selling','NIFTY monthly',4.9,2.2,1.6,69,150,77,5,'paper',6,150000,0,'Broken-wing butterflies sized by India VIX regime.'],
+ ['s12','ORB 30 Classic','c12','Intraday equity','NIFTY futures',3.1,6.0,0.7,45,410,52,0,'live',-1,100000,0,'30-minute opening range breakout with fixed 1:2 reward to risk.']];
+
+function rng(seed){let s=seed*9301+49297>>>0;return()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296}}
+function makeCurve(seed, ret, dd){const n=60,r=rng(seed),vol=Math.max(dd,2)*.5;let v=0;const w=[0];for(let i=1;i<n;i++){v+=(r()-.5)*vol;w.push(v)}return w.map((x,i)=>+(100+ret*i/(n-1)+(x-w[n-1]*i/(n-1))).toFixed(2))}
+const divOf = sc => sc>=1400?'Diamond':sc>=1000?'Platinum':sc>=850?'Gold':sc>=650?'Silver':'Bronze';
+
+const S = RAW.map((a,i) => {
+  const [id,name,cid,cat,inst,ret,dd,sharpe,win,subs,up,streak,mode,delta,minCap,fee,desc] = a;
+  const curve = makeCurve(i+7, ret, dd);
+  const score = Math.round(sharpe*300 + ret/Math.max(dd,1)*90 + Math.log10(subs+1)*80 + streak*12);
+  const week = +((curve[59]/curve[54]-1)*100).toFixed(1);
+  return {id,name,cid,cat,inst,ret,dd,sharpe,win,subs,up,streak,mode,delta,minCap,fee,desc,curve,score,week,div:divOf(score)};
+});
+const QUESTS = [
+  {id:'q1',title:'Low-vol challenge',desc:'Best Sharpe this season with max drawdown under 6%. Top 10 win the Iron hands badge.',progress:0,goal:1,xp:300,ends:'Season end'},
+  {id:'q2',title:'Review three strategies',desc:'Write a review of at least 40 words on strategies you follow.',progress:1,goal:3,xp:60,ends:'Sunday'},
+  {id:'q3',title:'Upvote five strategies',desc:'Vote for strategies you have watched for at least a week.',progress:2,goal:5,xp:40,ends:'Sunday'},
+  {id:'q4',title:'Publish a strategy',desc:'Submit any strategy for its 14-day forward test.',progress:0,goal:1,xp:150,ends:'Sunday'},
+  {id:'q5',title:'Three green weeks',desc:'Keep one of your strategies positive for three weeks running.',progress:2,goal:3,xp:120,ends:'Rolling'}];
+const FEED = [['Priya Nair','earned the Hot streak badge','12 min'],['Kabir Mehta','reached Diamond with Momentum Pulse 15m','40 min'],
+  ['Arjun Iyer','broke a two-week streak on a −2.1% day','1 h'],['Rohan Das','entered the arena with Gap and Go Equity','2 h'],['Sneha Kulkarni','got 12 forks on Mean Revert Midcap','3 h']];
+const REVIEWS = [['Nikhil S.','Trader','Held up through the policy week. Exit slippage runs a little higher than the paper numbers suggest.',14],
+  ['Aarti K.','Quant','Clear rules and the creator answers questions quickly. I would like a daily max-loss switch.',9]];
+const now = new Date();
+const SEASON = {n:4,label:'Season 4 · '+now.toLocaleString('en-IN',{month:'long',year:'numeric'}),daysLeft:Math.max(0,Math.ceil((new Date(now.getFullYear(),now.getMonth()+1,0,23,59)-now)/864e5)),strategies:312};
+const store = {votes:new Set(),me:{name:'You',handle:'you',xp:1180,karma:1180,division:'Silver',streak:2,badges:['first','mentor'],strategies:[]}};
+
+const levelOf = xp => {let i=0;LEVELS.forEach((l,k)=>{if(xp>=l[1])i=k});const cur=LEVELS[i],nxt=LEVELS[i+1];return {name:cur[0],idx:i,next:nxt?nxt[0]:null,toNext:nxt?nxt[1]-xp:0,pct:nxt?(xp-cur[1])/(nxt[1]-cur[1]):1}};
+const pub = s => ({...s,creator:{...C[s.cid],level:levelOf(C[s.cid].karma).name},voted:store.votes.has(s.id)});
+function bumpQuest(id,n){const q=QUESTS.find(x=>x.id===id);if(!q||q.progress>=q.goal)return;q.progress=Math.min(q.goal,q.progress+n);if(q.progress===q.goal){store.me.xp+=q.xp;store.me.karma+=q.xp;toast(`Quest complete: ${q.title}. +${q.xp} XP`)}}
+
+/* ---------- mock server: mirrors the routes the real backend will serve ---------- */
+async function mock(path, opt = {}) {
+  await new Promise(r => setTimeout(r, 120));
+  const u = new URL(path, 'https://mock.local'), p = u.pathname, q = u.searchParams, m = opt.method || 'GET';
+  if (p === '/api/leaderboard') {
+    const per = q.get('period') || 'season', cat = q.get('category') || 'All', term = (q.get('q') || '').toLowerCase();
+    const key = {season:s=>s.score,week:s=>s.week,rising:s=>s.delta,voted:s=>s.up}[per] || (s=>s.score);
+    const items = S.filter(s => (cat==='All'||s.cat===cat) && (!term || (s.name+' '+C[s.cid].name+' '+s.inst).toLowerCase().includes(term)))
+      .sort((a,b) => key(b)-key(a)).map((s,i) => ({...pub(s),rank:i+1}));
+    return {season:SEASON,items};
+  }
+  if (p === '/api/creators') {
+    return Object.values(C).map(c => {const mine=S.filter(s=>s.cid===c.id);const best=Math.max(...mine.map(s=>s.score));
+      return {...c,level:levelOf(c.karma).name,division:divOf(best),strategies:mine.length,subscribers:mine.reduce((t,s)=>t+s.subs,0)}}).sort((a,b)=>b.karma-a.karma);
+  }
+  let mm = p.match(/^\/api\/strategies\/(\w+)\/vote$/);
+  if (mm && m === 'POST') {
+    const s = S.find(x=>x.id===mm[1]); if (!s) throw new Error('Not found');
+    const c = C[s.cid];
+    if (store.votes.has(s.id)) {store.votes.delete(s.id);s.up--;c.karma-=2} else {store.votes.add(s.id);s.up++;c.karma+=2;bumpQuest('q3',1)}
+    return {upvotes:s.up,voted:store.votes.has(s.id),creatorKarma:c.karma};
+  }
+  mm = p.match(/^\/api\/strategies\/(\w+)$/);
+  if (mm && m === 'GET') {
+    const s = S.find(x=>x.id===mm[1]); if (!s) throw new Error('Not found');
+    const kb = {Performance:Math.round(s.sharpe*120+s.ret*8),Community:s.up*2,Adoption:Math.round(s.subs*.6),Consistency:s.streak*25};
+    return {...pub(s),karmaBreakdown:kb,reviews:REVIEWS};
+  }
+  if (p === '/api/strategies' && m === 'POST') {
+    const b = opt.body || {}; if (!b.name) throw new Error('Name is required');
+    const id = 'u' + (store.me.strategies.length+1);
+    store.me.strategies.push({id,...b,status:'Qualifying',day:0});
+    bumpQuest('q4',1);
+    return {id,status:'qualifying',qualifiesInDays:14};
+  }
+  if (p === '/api/me') return {...store.me,level:levelOf(store.me.xp)};
+  if (p === '/api/quests') return QUESTS;
+  if (p === '/api/feed') return FEED.map(([who,what,ago])=>({who,what,ago}));
+  throw new Error('No mock for ' + m + ' ' + p);
+}
+async function api(path, opt = {}) {
+  if (USE_MOCK) return mock(path, opt);
+  const r = await fetch(API_BASE + path, {method:opt.method||'GET',credentials:'include',headers:{'Content-Type':'application/json'},body:opt.body?JSON.stringify(opt.body):undefined});
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+
+/* ---------- small renderers ---------- */
+let toastT;
+function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2600)}
+const divPill = d => `<span class="pill"><i style="background:${DIVC[d]}"></i>${esc(d)}</span>`;
+const modePill = m => m==='live' ? '<span class="pill live">Live verified</span>' : '<span class="pill">Paper</span>';
+function spark(a, w, h, stretch){const mn=Math.min(...a),mx=Math.max(...a),col=a[a.length-1]>=a[0]?'var(--up)':'var(--down)';
+  const pts=a.map((v,i)=>(i*w/(a.length-1)).toFixed(1)+','+(h-2-(v-mn)*(h-4)/((mx-mn)||1)).toFixed(1)).join(' ');
+  return `<svg viewBox="0 0 ${w} ${h}" ${stretch?'preserveAspectRatio="none"':`width="${w}" height="${h}"`} aria-hidden="true"><polyline points="${pts}" fill="none" style="stroke:${col}" stroke-width="1.8" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`}
+const streak = n => `<span class="streak${n?'':' zero'}"><svg width="16" height="16"><use href="#i-flame"/></svg>${n}</span>`;
+const voteBtn = s => `<button class="vote" data-vote="${esc(s.id)}" aria-pressed="${s.voted}" aria-label="Upvote ${esc(s.name)}"><svg width="14" height="14"><use href="#i-up"/></svg><span class="num">${fmt(s.up)}</span></button>`;
+const initials = n => n.split(' ').map(x=>x[0]).join('').slice(0,2);
+function ring(p, size, label){const r=size/2-4,c=2*Math.PI*r;return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="var(--soft)" stroke-width="5"/><circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="var(--brand)" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(c*p).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 ${size/2} ${size/2})"/><text x="50%" y="54%" text-anchor="middle" dominant-baseline="middle" style="font:800 ${size*.32}px Sora,sans-serif;fill:var(--ink)">${esc(label)}</text></svg>`}
+const hex = (col, letter, sz=46) => `<svg width="${sz}" height="${sz}" viewBox="0 0 46 46" aria-hidden="true"><path d="M23 2l19 11v20L23 44 4 33V13z" fill="${col}"/><path d="M23 7l15 8.7v14.6L23 39 8 30.3V15.7z" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="1.5"/><text x="23" y="28" text-anchor="middle" style="font:800 15px Sora,sans-serif;fill:#fff">${esc(letter)}</text></svg>`;
+
+/* ---------- arena ---------- */
+const st = {tab:'s',period:'season',cat:'All',q:''};
+const CATS = ['All',...new Set(S.map(s=>s.cat))];
+$('#chips').innerHTML = CATS.map(c=>`<button class="chip" data-cat="${esc(c)}" aria-pressed="${c==='All'}">${esc(c)}</button>`).join('');
+$('#catSel').innerHTML = CATS.slice(1).map(c=>`<option>${esc(c)}</option>`).join('');
+
+async function loadPodium(){
+  const d = await api('/api/leaderboard?period=season');
+  $('#seasonLabel').textContent = d.season.label;
+  $('#fDays').textContent = d.season.daysLeft;
+  $('#fStrats').textContent = fmt(d.season.strategies);
+  const top = d.items.slice(0,3), medal = ['var(--gold)','var(--silver)','var(--bronze)'];
+  $('#podium').innerHTML = [1,0,2].map(i => {const s=top[i];if(!s)return '<div></div>';return `<div class="col r${i+1}">
+    <button class="pc" data-open="${esc(s.id)}"><div class="row"><span class="medal" style="background:${medal[i]}">${i+1}</span><div><h3>${esc(s.name)}</h3><p class="by">${esc(s.creator.name)} · ${esc(s.inst)}</p></div></div>
+    <div class="big"><div><small>Arena score</small><b class="num">${fmt(s.score)}</b></div><div style="text-align:right"><small>Season</small><b class="num up" style="font-size:20px">${pct(s.ret)}</b></div></div>
+    <div class="sp">${spark(s.curve,200,46,true)}</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${divPill(s.div)}${modePill(s.mode)}</div></button>
+    <div class="step">${i+1}</div></div>`}).join('');
+}
+
+async function loadBoard(){
+  const out = $('#boardOut');
+  $('#periodSeg').style.display = st.tab==='s' ? '' : 'none';
+  $('#chips').style.display = st.tab==='s' ? '' : 'none';
+  try {
+    if (st.tab === 'c') {
+      const cs = await api('/api/creators');
+      out.innerHTML = `<table class="lb stack"><thead><tr><th>Rank</th><th>Creator</th><th>Level</th><th>Division</th><th>Karma</th><th>Strategies</th><th>Subscribers</th></tr></thead><tbody>${cs.map((c,i)=>`<tr>
+        <td class="rk"><b>${i+1}</b></td><td><div class="creator" style="margin:0"><span class="av" style="background:${c.color}">${esc(initials(c.name))}</span><span><b>${esc(c.name)}</b><span class="meta">@${esc(c.handle)}</span></span></div></td>
+        <td>${esc(c.level)}</td><td>${divPill(c.division)}</td><td class="num"><b>${fmt(c.karma)}</b></td><td class="num">${c.strategies}</td><td class="num">${fmt(c.subscribers)}</td></tr>`).join('')}</tbody></table>`;
+      return;
+    }
+    const qs = new URLSearchParams({period:st.period,category:st.cat,q:st.q});
+    const d = await api('/api/leaderboard?' + qs);
+    if (!d.items.length) {out.innerHTML = '<p class="empty">No strategies match. Try another category or clear the search.</p>';return}
+    out.innerHTML = `<table class="lb stack"><thead><tr><th>Rank</th><th>Strategy</th><th>Arena score</th><th>Season</th><th>Max DD</th><th>Sharpe</th><th>Streak</th><th>Trend</th><th>Votes</th></tr></thead><tbody>${d.items.map(s=>`<tr>
+      <td class="rk"><b>${s.rank}</b><span class="delta ${s.delta>0?'up':s.delta<0?'down':'mute'}">${s.delta>0?'▲'+s.delta:s.delta<0?'▼'+(-s.delta):'–'}</span></td>
+      <td><button class="sname" data-open="${esc(s.id)}">${esc(s.name)}</button><span class="meta">${esc(s.creator.name)} · ${esc(s.inst)}</span><span style="display:inline-flex;gap:6px;flex-wrap:wrap;margin-top:4px">${divPill(s.div)}${modePill(s.mode)}</span></td>
+      <td class="num"><b>${fmt(s.score)}</b></td><td class="num ${s.ret>=0?'up':'down'}">${pct(st.period==='week'?s.week:s.ret)}</td><td class="num down">−${s.dd.toFixed(1)}%</td><td class="num">${s.sharpe.toFixed(1)}</td>
+      <td>${streak(s.streak)}</td><td>${spark(s.curve,90,28)}</td><td>${voteBtn(s)}</td></tr>`).join('')}</tbody></table>`;
+    out.querySelector('th:nth-child(4)').textContent = st.period==='week' ? 'This week' : 'Season';
+  } catch (e) { out.innerHTML = `<p class="empty">Could not load the leaderboard (${esc(e.message)}).</p>` }
+}
+
+async function loadMe(){
+  const me = await api('/api/me'), L = me.level, qs = await api('/api/quests');
+  $('#meRingSm').innerHTML = ring(L.pct, 36, L.name[0]);
+  $('#meLvl').textContent = L.name;
+  $('#meKarma').textContent = fmt(me.karma) + ' karma';
+  $('#railMe').innerHTML = `<div style="display:flex;gap:14px;align-items:center">${ring(L.pct,64,L.name[0])}<div><h3 style="margin:0">${esc(L.name)}</h3><p class="mute" style="font-size:14px">${fmt(me.xp)} XP · ${divPill(me.division)}</p></div></div>
+    <div class="bar" style="margin-top:14px"><i style="width:${(L.pct*100).toFixed(0)}%"></i></div>
+    <p class="mute" style="font-size:13px;margin-top:6px">${L.next?`${fmt(L.toNext)} XP to ${esc(L.next)}`:'Top level reached'} · ${streak(me.streak)} week streak</p>`;
+  const qhtml = q => `<div class="q"><div class="t">${esc(q.title)}<span>+${q.xp} XP</span></div><small>${esc(q.desc)}</small><div class="bar"><i style="width:${q.progress/q.goal*100}%"></i></div><small>${q.progress} of ${q.goal} · ends ${esc(q.ends)}</small></div>`;
+  $('#railQuests').innerHTML = qs.filter(q=>q.progress<q.goal).slice(0,3).map(qhtml).join('') || '<p class="mute">All weekly quests done.</p>';
+  $('#allQuests').innerHTML = qs.map(qhtml).join('');
+  $('#profile').innerHTML = `${ring(L.pct,96,L.name[0])}<div><p class="lv">${esc(L.name)}</p><p class="mute">${fmt(me.xp)} XP · ${fmt(me.karma)} karma · ${me.badges.length} badges</p>
+    <div class="bar" style="width:min(360px,70vw);margin-top:10px"><i style="width:${(L.pct*100).toFixed(0)}%"></i></div><p class="mute" style="font-size:13px;margin-top:6px">${L.next?`${fmt(L.toNext)} XP to ${esc(L.next)}`:'Top level reached'}</p></div>`;
+  $('#ladder').innerHTML = [...DIVS].reverse().map(d=>`<li class="${d===me.division?'on':''}"><span>${divPill(d)}</span><small>${d===me.division?'You are here':d==='Diamond'?'Top 5% of arena score':''}</small></li>`).join('');
+  $('#badgeGrid').innerHTML = BADGES.map(([id,n,dsc,col])=>`<div class="badge${me.badges.includes(id)?'':' locked'}">${hex(col,n[0])}<b>${esc(n)}</b><small>${esc(dsc)}</small></div>`).join('');
+  $('#mine').innerHTML = me.strategies.length ? `<table class="tbl mine"><thead><tr><th>Strategy</th><th>Mode</th><th>Status</th></tr></thead><tbody>${me.strategies.map(s=>`<tr><td><b>${esc(s.name)}</b><small>${esc(s.category)} · ${esc(s.instruments||'')}</small></td><td>${modePill(s.mode)}</td><td>Qualifying · day 0 of 14</td></tr>`).join('')}</tbody></table>`
+    : '<p class="mute">You have not submitted a strategy yet. <a href="#submit">Submit your first</a> to start the Publish a strategy quest.</p>';
+}
+async function loadFeed(){const f=await api('/api/feed');$('#feed').innerHTML=f.map(x=>`<li><b>${esc(x.who)}</b> ${esc(x.what)}<time>${esc(x.ago)} ago</time></li>`).join('')}
+$('#levelLadder').innerHTML = LEVELS.map(([n,m])=>`<li><span>${esc(n)}</span><small class="num">${fmt(m)} XP</small></li>`).join('');
+
+/* ---------- drawer ---------- */
+let CUR = null, lastFocus = null;
+function drawCurve(){
+  const s = $('#curveSvg'); if (!s || !CUR) return;
+  const W = s.clientWidth, H = s.clientHeight; if (!W) return;
+  const a = CUR, L = 34, mn = Math.min(...a,100), mx = Math.max(...a,100);
+  const x = i => L + i*(W-L-8)/(a.length-1), y = v => 8 + (mx-v)*(H-36)/((mx-mn)||1);
+  const col = a[a.length-1] >= 100 ? 'var(--up)' : 'var(--down)';
+  const pts = a.map((v,i)=>x(i).toFixed(1)+','+y(v).toFixed(1)).join(' ');
+  s.innerHTML = `<defs><linearGradient id="eqg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${col};stop-opacity:.3"/><stop offset="1" style="stop-color:${col};stop-opacity:0"/></linearGradient></defs>
+   <line x1="${L}" x2="${W-8}" y1="${y(100)}" y2="${y(100)}" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="4 4"/>
+   <polygon points="${x(0)},${H-28} ${pts} ${x(a.length-1)},${H-28}" fill="url(#eqg)"/>
+   <polyline points="${pts}" fill="none" style="stroke:${col}" stroke-width="2.2" stroke-linejoin="round"/>
+   <text x="0" y="${y(mx)+4}">${mx.toFixed(0)}</text><text x="0" y="${y(100)+4}">100</text>${mn<99?`<text x="0" y="${y(mn)+4}">${mn.toFixed(0)}</text>`:''}
+   <text x="${L}" y="${H-8}">Day 1</text><text x="${W-8}" y="${H-8}" text-anchor="end">Today</text>`;
+}
+const curveRO = new ResizeObserver(drawCurve);
+async function openDrawer(id){
+  const d = await api('/api/strategies/' + encodeURIComponent(id)), dr = $('#drawer');
+  CUR = d.curve; lastFocus = document.activeElement;
+  const kb = d.karmaBreakdown, kmax = Math.max(...Object.values(kb)), kcol = {Performance:'var(--brand)',Community:'var(--hot)',Adoption:'var(--up)',Consistency:'var(--gold)'};
+  dr.innerHTML = `<div class="dhead"><div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${divPill(d.div)}${modePill(d.mode)}<span class="pill">${esc(d.cat)}</span></div><h2>${esc(d.name)}</h2><p class="mute">${esc(d.inst)}</p></div>
+    <button class="x" id="closeDr" aria-label="Close"><svg width="18" height="18"><use href="#i-x"/></svg></button></div>
+    <div class="creator"><span class="av" style="background:${d.creator.color}">${esc(initials(d.creator.name))}</span><div><b>${esc(d.creator.name)}</b> <span class="mute">@${esc(d.creator.handle)}</span><p class="mute" style="font-size:14px">${esc(d.creator.level)} · ${fmt(d.creator.karma)} karma</p></div></div>
+    <div class="stats">
+      <div class="stat"><span>Arena score</span><b class="num">${fmt(d.score)}</b></div><div class="stat"><span>Season return</span><b class="num ${d.ret>=0?'up':'down'}">${pct(d.ret)}</b></div>
+      <div class="stat"><span>Max drawdown</span><b class="num down">−${d.dd.toFixed(1)}%</b></div><div class="stat"><span>Sharpe</span><b class="num">${d.sharpe.toFixed(1)}</b></div>
+      <div class="stat"><span>Win rate</span><b class="num">${d.win}%</b></div><div class="stat"><span>Subscribers</span><b class="num">${fmt(d.subs)}</b></div>
+      <div class="stat"><span>Min capital</span><b class="num">${inr(d.minCap)}</b></div><div class="stat"><span>Fee</span><b class="num">${d.fee?inr(d.fee)+'/mo':'Free'}</b></div></div>
+    <h3 style="font-size:16px">Forward-test equity, last 60 sessions</h3><div class="fig curve"><svg id="curveSvg" role="img" aria-label="Equity curve"></svg></div>
+    <p style="margin-top:14px">${esc(d.desc)}</p>
+    <div class="acts">${voteBtn(d)}<button class="btn" data-fork="${esc(d.id)}">Fork</button><button class="btn pri" data-sub="${esc(d.id)}">Subscribe</button></div>
+    <h3 style="font-size:16px">Karma this season</h3>
+    <div class="kb">${Object.entries(kb).map(([k,v])=>`<div><span>${k}</span><span class="bar"><i style="width:${v/kmax*100}%;background:${kcol[k]}"></i></span><b class="num">${fmt(v)}</b></div>`).join('')}</div>
+    <h3 style="font-size:16px;margin-top:24px">Reviews</h3>
+    ${d.reviews.map(([w,l,t,h])=>`<div class="rev"><b>${esc(w)}</b> <small>${esc(l)} · ${h} found this helpful</small><p>${esc(t)}</p></div>`).join('')}
+    <p class="mute" style="font-size:13px;margin-top:16px">Sample data. Past results, paper or live, do not guarantee future returns.</p>`;
+  document.body.classList.add('open'); dr.setAttribute('aria-hidden','false');
+  curveRO.disconnect(); curveRO.observe($('#curveSvg')); requestAnimationFrame(drawCurve);
+  $('#closeDr').focus();
+}
+function closeDrawer(){document.body.classList.remove('open');$('#drawer').setAttribute('aria-hidden','true');curveRO.disconnect();if(lastFocus)lastFocus.focus()}
+
+/* ---------- events ---------- */
+document.addEventListener('click', async e => {
+  const t = e.target.closest('button,#scrim'); if (!t) return;
+  if (t.id === 'scrim' || t.id === 'closeDr') return closeDrawer();
+  if (t.dataset.open) return openDrawer(t.dataset.open);
+  if (t.dataset.vote) {
+    const id = t.dataset.vote;
+    try {const r = await api(`/api/strategies/${encodeURIComponent(id)}/vote`,{method:'POST'});
+      document.querySelectorAll(`[data-vote="${CSS.escape(id)}"]`).forEach(b=>{b.setAttribute('aria-pressed',r.voted);b.querySelector('span').textContent=fmt(r.upvotes)});
+      toast(r.voted ? 'Upvoted. The creator earns +2 karma.' : 'Vote removed.'); loadMe();
+    } catch(err){toast('Vote failed: '+err.message)}
+    return;
+  }
+  if (t.dataset.fork) return toast('Fork copies the rules into your workspace. Connects to the backend next week.');
+  if (t.dataset.sub) return toast('Subscription flow connects to the broker and backend next week.');
+  if (t.dataset.tab) {st.tab=t.dataset.tab;t.parentElement.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b===t));return loadBoard()}
+  if (t.dataset.period) {st.period=t.dataset.period;t.parentElement.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b===t));return loadBoard()}
+  if (t.dataset.cat) {st.cat=t.dataset.cat;document.querySelectorAll('[data-cat]').forEach(b=>b.setAttribute('aria-pressed',b===t));return loadBoard()}
+  if (t.id === 'copyApi') {try{await navigator.clipboard.writeText($('#apiText').textContent);toast('API contract copied.')}catch{toast('Copy was blocked. Select the text instead.')}}
+});
+document.addEventListener('keydown', e => {if (e.key==='Escape' && document.body.classList.contains('open')) closeDrawer()});
+let qT; $('#search').addEventListener('input', e => {clearTimeout(qT);qT=setTimeout(()=>{st.q=e.target.value.trim();loadBoard()},200)});
+
+$('#subForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = new FormData(e.target), b = Object.fromEntries(f.entries()), err = $('#subErr');
+  err.textContent = '';
+  if (!b.name.trim()) {err.textContent='Give the strategy a name.';return}
+  if (!b.description.trim() || b.description.trim().length < 30) {err.textContent='Describe the entry, exit and risk rules in at least 30 characters.';return}
+  b.maxDD=+b.maxDD;b.minCapital=+b.minCapital;b.fee=+b.fee;
+  try {
+    const r = await api('/api/strategies',{method:'POST',body:b});
+    const box = $('#subDone'); box.hidden = false;
+    box.innerHTML = `<div class="done"><h3>${esc(b.name)} is in qualifying</h3><p class="mute">Forward test runs for ${r.qualifiesInDays} trading days in ${b.mode==='live'?'live broker-verified':'paper'} mode. You will see it on your progress page.</p><p><a href="#quests">Go to my progress</a></p></div>`;
+    e.target.reset(); loadMe(); toast('Submitted for forward test.');
+  } catch(er){err.textContent='Could not submit: '+er.message}
+});
+
+/* ---------- routing ---------- */
+const VIEWS = ['arena','quests','submit','karma'];
+function route(){
+  const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'arena';
+  VIEWS.forEach(n => $('#v-'+n).hidden = n !== v);
+  document.querySelectorAll('nav.main a').forEach(a => a.getAttribute('href')==='#'+v ? a.setAttribute('aria-current','page') : a.removeAttribute('aria-current'));
+  if (document.body.classList.contains('open')) closeDrawer();
+  window.scrollTo(0,0);
+}
+window.addEventListener('hashchange', route);
+route(); loadPodium(); loadBoard(); loadMe(); loadFeed();
+}
+</script>
+</body>
+</html>
