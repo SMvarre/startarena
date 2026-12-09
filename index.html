@@ -88,7 +88,7 @@ nav.main a[aria-current=page]{background:var(--soft);color:var(--ink)}
     <div class="facts"><div><b class="num" id="fStrats">312</b><span>strategies competing</span></div><div><b class="num" id="fDays">–</b><span>days left in season</span></div><div><b class="num">Top 20%</b><span>promoted a division</span></div></div>
   </div>
   <div class="podium" id="podium"></div>
-  <p class="note">Prototype with sample data. Names, figures and curves are made up.</p>
+  <p class="note"><span id="conn">Connecting…</span> Names, figures and curves are made up.</p>
 </div></section>
 
 <style>
@@ -286,22 +286,27 @@ pre{background:var(--soft);border:1px solid var(--line);border-radius:12px;paddi
 </div></section>
 <section class="band" style="padding-top:0"><div class="wrap">
   <div class="copyrow"><h2 style="font-size:24px">For the backend team: API this prototype expects</h2><button class="btn" id="copyApi">Copy</button></div>
-  <p class="mute" style="margin-bottom:12px">The page calls these routes through one <code>api()</code> helper. Set <code>API_BASE</code> and <code>USE_MOCK = false</code> at the top of the script to switch from mock data to your server.</p>
-<pre id="apiText">GET  /api/leaderboard?period=season|week|rising|voted&amp;category=All&amp;q=
-     → { season, items: [Strategy & { rank }] }
+  <p class="mute" style="margin-bottom:12px">The page calls these routes through one <code>api()</code> helper. The backend lives in <code>lib/app.js</code> in the repo; if it can't be reached, the page falls back to built-in sample data.</p>
+<pre id="apiText">All requests send header  X-User-Id: &lt;random id kept in localStorage&gt;  (stand-in until login exists)
+Errors come back as       { "error": "message" }  with a 4xx/5xx status
+
+GET  /api/health                       → { ok, storage: "memory"|"redis", strategies, users }
+GET  /api/leaderboard?period=season|week|rising|voted&amp;category=All&amp;q=
+                                       → { season: { n, label, daysLeft, strategies }, items: [Strategy &amp; { rank }] }
 GET  /api/creators                     → [Creator]
-GET  /api/strategies/:id               → Strategy & { creator, curve[], karmaBreakdown, reviews[] }
-POST /api/strategies/:id/vote          → { upvotes, voted, creatorKarma }
+GET  /api/strategies/:id               → Strategy &amp; { karmaBreakdown, reviews: [{ who, level, text, helpful }] }
+POST /api/strategies/:id/vote          → { upvotes, voted, creatorKarma, message }   (toggles the vote)
 POST /api/strategies                   body { name, category, exchange, instruments, description,
                                               maxDD, minCapital, mode: "paper"|"live", fee }
-                                       → { id, status: "qualifying", qualifiesInDays }
-GET  /api/me                           → { name, handle, xp, karma, division, streak, badges[], strategies[] }
+                                       → 201 { id, status: "qualifying", qualifiesInDays, message }
+GET  /api/me                           → { id, name, xp, karma, level, division, streak, badges[], strategies[] }
 GET  /api/quests                       → [{ id, title, desc, progress, goal, xp, ends }]
 GET  /api/feed                         → [{ who, what, ago }]
+POST /api/admin/reset                  header X-Admin-Key (needs ADMIN_KEY env var) → { ok }
 
-Strategy { id, name, category, instruments, ret, maxDD, sharpe, winRate, subscribers,
-           upvotes, streak, mode, rankDelta, minCapital, fee, arenaScore, division, voted }
-Creator  { id, name, handle, karma, level, division, strategies, subscribers }</pre>
+Strategy { id, name, cat, inst, ret, dd, sharpe, win, subs, up, streak, mode, delta, minCap, fee,
+           desc, curve[], week, score, div, voted, creator: Creator }
+Creator  { id, name, handle, karma, color, level, division?, strategies?, subscribers? }</pre>
 </div></section>
 </div>
 
@@ -332,8 +337,15 @@ body.open{overflow:hidden}body.open .scrim{opacity:1;pointer-events:auto}body.op
 <script>
 {
 /* ---------- backend switch ---------- */
-const API_BASE = '';      // e.g. 'https://api.yourdomain.com'
-const USE_MOCK = true;    // set false once the backend serves the routes listed on the Karma page
+const API_BASE = '';      // '' = same domain (Vercel). Set e.g. 'https://api.yourdomain.com' if the API lives elsewhere.
+let USE_MOCK = false;     // switches itself on if /api/health can't be reached (e.g. inside the Claude preview)
+
+// No login yet: each browser gets a random id, sent as X-User-Id.
+const UID = (() => {
+  const fresh = 'u_' + (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()).replace(/[^A-Za-z0-9]/g, '').slice(0, 24);
+  try { let id = localStorage.getItem('sa-uid'); if (!id) { id = fresh; localStorage.setItem('sa-uid', id); } return id; }
+  catch { return fresh; }
+})();
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -344,7 +356,7 @@ const pct = (n, sign = true) => (sign && n > 0 ? '+' : '') + Number(n).toFixed(1
 /* ---------- reference data ---------- */
 const LEVELS = [['Rookie',0],['Analyst',500],['Trader',1500],['Quant',4000],['Market Wizard',10000],['Legend',25000]];
 const DIVS = ['Bronze','Silver','Gold','Platinum','Diamond'];
-const DIVC = {Bronze:'var(--bronze)',Silver:'var(--silver)',Gold:'var(--gold)',Platinum:'#4fc3b2',Diamond:'#6f9bff'};
+const DIVC = {Unranked:'var(--line)',Bronze:'var(--bronze)',Silver:'var(--silver)',Gold:'var(--gold)',Platinum:'#4fc3b2',Diamond:'#6f9bff'};
 const BADGES = [
   ['first','First green week','Finish a week with positive risk-adjusted return','#0b8f68'],
   ['iron','Iron hands','Stay under declared max drawdown all season','#5a6182'],
@@ -395,8 +407,8 @@ const QUESTS = [
   {id:'q5',title:'Three green weeks',desc:'Keep one of your strategies positive for three weeks running.',progress:2,goal:3,xp:120,ends:'Rolling'}];
 const FEED = [['Priya Nair','earned the Hot streak badge','12 min'],['Kabir Mehta','reached Diamond with Momentum Pulse 15m','40 min'],
   ['Arjun Iyer','broke a two-week streak on a −2.1% day','1 h'],['Rohan Das','entered the arena with Gap and Go Equity','2 h'],['Sneha Kulkarni','got 12 forks on Mean Revert Midcap','3 h']];
-const REVIEWS = [['Nikhil S.','Trader','Held up through the policy week. Exit slippage runs a little higher than the paper numbers suggest.',14],
-  ['Aarti K.','Quant','Clear rules and the creator answers questions quickly. I would like a daily max-loss switch.',9]];
+const REVIEWS = [{who:'Nikhil S.',level:'Trader',text:'Held up through the policy week. Exit slippage runs a little higher than the paper numbers suggest.',helpful:14},
+  {who:'Aarti K.',level:'Quant',text:'Clear rules and the creator answers questions quickly. I would like a daily max-loss switch.',helpful:9}];
 const now = new Date();
 const SEASON = {n:4,label:'Season 4 · '+now.toLocaleString('en-IN',{month:'long',year:'numeric'}),daysLeft:Math.max(0,Math.ceil((new Date(now.getFullYear(),now.getMonth()+1,0,23,59)-now)/864e5)),strategies:312};
 const store = {votes:new Set(),me:{name:'You',handle:'you',xp:1180,karma:1180,division:'Silver',streak:2,badges:['first','mentor'],strategies:[]}};
@@ -447,9 +459,21 @@ async function mock(path, opt = {}) {
 }
 async function api(path, opt = {}) {
   if (USE_MOCK) return mock(path, opt);
-  const r = await fetch(API_BASE + path, {method:opt.method||'GET',credentials:'include',headers:{'Content-Type':'application/json'},body:opt.body?JSON.stringify(opt.body):undefined});
-  if (!r.ok) throw new Error('HTTP ' + r.status);
-  return r.json();
+  const r = await fetch(API_BASE + path, {method:opt.method||'GET',headers:{'Content-Type':'application/json','X-User-Id':UID},body:opt.body?JSON.stringify(opt.body):undefined});
+  let j = null; try { j = await r.json(); } catch {}
+  if (!r.ok) throw new Error(j?.error || 'HTTP ' + r.status);
+  return j;
+}
+async function connect(){
+  try {
+    const r = await fetch(API_BASE + '/api/health', {headers:{'X-User-Id':UID}});
+    const h = await r.json();
+    if (!r.ok || !h.ok) throw 0;
+    $('#conn').textContent = `Connected to the backend (${h.storage === 'redis' ? 'saved in Redis' : 'in-memory storage, resets on restart'}). Sample strategies and creators.`;
+  } catch {
+    USE_MOCK = true;
+    $('#conn').textContent = 'Offline preview: backend not reachable, showing built-in sample data.';
+  }
 }
 
 /* ---------- small renderers ---------- */
@@ -524,7 +548,7 @@ async function loadMe(){
     <div class="bar" style="width:min(360px,70vw);margin-top:10px"><i style="width:${(L.pct*100).toFixed(0)}%"></i></div><p class="mute" style="font-size:13px;margin-top:6px">${L.next?`${fmt(L.toNext)} XP to ${esc(L.next)}`:'Top level reached'}</p></div>`;
   $('#ladder').innerHTML = [...DIVS].reverse().map(d=>`<li class="${d===me.division?'on':''}"><span>${divPill(d)}</span><small>${d===me.division?'You are here':d==='Diamond'?'Top 5% of arena score':''}</small></li>`).join('');
   $('#badgeGrid').innerHTML = BADGES.map(([id,n,dsc,col])=>`<div class="badge${me.badges.includes(id)?'':' locked'}">${hex(col,n[0])}<b>${esc(n)}</b><small>${esc(dsc)}</small></div>`).join('');
-  $('#mine').innerHTML = me.strategies.length ? `<table class="tbl mine"><thead><tr><th>Strategy</th><th>Mode</th><th>Status</th></tr></thead><tbody>${me.strategies.map(s=>`<tr><td><b>${esc(s.name)}</b><small>${esc(s.category)} · ${esc(s.instruments||'')}</small></td><td>${modePill(s.mode)}</td><td>Qualifying · day 0 of 14</td></tr>`).join('')}</tbody></table>`
+  $('#mine').innerHTML = me.strategies.length ? `<table class="tbl mine"><thead><tr><th>Strategy</th><th>Mode</th><th>Status</th></tr></thead><tbody>${me.strategies.map(s=>`<tr><td><b>${esc(s.name)}</b><small>${esc([s.category,s.instruments].filter(Boolean).join(' · '))}</small></td><td>${modePill(s.mode)}</td><td class="num">Qualifying · day ${Number(s.day)||0} of 14</td></tr>`).join('')}</tbody></table>`
     : '<p class="mute">You have not submitted a strategy yet. <a href="#submit">Submit your first</a> to start the Publish a strategy quest.</p>';
 }
 async function loadFeed(){const f=await api('/api/feed');$('#feed').innerHTML=f.map(x=>`<li><b>${esc(x.who)}</b> ${esc(x.what)}<time>${esc(x.ago)} ago</time></li>`).join('')}
@@ -565,7 +589,7 @@ async function openDrawer(id){
     <h3 style="font-size:16px">Karma this season</h3>
     <div class="kb">${Object.entries(kb).map(([k,v])=>`<div><span>${k}</span><span class="bar"><i style="width:${v/kmax*100}%;background:${kcol[k]}"></i></span><b class="num">${fmt(v)}</b></div>`).join('')}</div>
     <h3 style="font-size:16px;margin-top:24px">Reviews</h3>
-    ${d.reviews.map(([w,l,t,h])=>`<div class="rev"><b>${esc(w)}</b> <small>${esc(l)} · ${h} found this helpful</small><p>${esc(t)}</p></div>`).join('')}
+    ${d.reviews.map(r=>`<div class="rev"><b>${esc(r.who)}</b> <small>${esc(r.level)} · ${Number(r.helpful)} found this helpful</small><p>${esc(r.text)}</p></div>`).join('')}
     <p class="mute" style="font-size:13px;margin-top:16px">Sample data. Past results, paper or live, do not guarantee future returns.</p>`;
   document.body.classList.add('open'); dr.setAttribute('aria-hidden','false');
   curveRO.disconnect(); curveRO.observe($('#curveSvg')); requestAnimationFrame(drawCurve);
@@ -582,7 +606,7 @@ document.addEventListener('click', async e => {
     const id = t.dataset.vote;
     try {const r = await api(`/api/strategies/${encodeURIComponent(id)}/vote`,{method:'POST'});
       document.querySelectorAll(`[data-vote="${CSS.escape(id)}"]`).forEach(b=>{b.setAttribute('aria-pressed',r.voted);b.querySelector('span').textContent=fmt(r.upvotes)});
-      toast(r.voted ? 'Upvoted. The creator earns +2 karma.' : 'Vote removed.'); loadMe();
+      toast(r.message || (r.voted ? 'Upvoted. The creator earns +2 karma.' : 'Vote removed.')); loadMe(); loadFeed();
     } catch(err){toast('Vote failed: '+err.message)}
     return;
   }
@@ -607,7 +631,7 @@ $('#subForm').addEventListener('submit', async e => {
     const r = await api('/api/strategies',{method:'POST',body:b});
     const box = $('#subDone'); box.hidden = false;
     box.innerHTML = `<div class="done"><h3>${esc(b.name)} is in qualifying</h3><p class="mute">Forward test runs for ${r.qualifiesInDays} trading days in ${b.mode==='live'?'live broker-verified':'paper'} mode. You will see it on your progress page.</p><p><a href="#quests">Go to my progress</a></p></div>`;
-    e.target.reset(); loadMe(); toast('Submitted for forward test.');
+    e.target.reset(); loadMe(); loadFeed(); toast(r.message || 'Submitted for forward test.');
   } catch(er){err.textContent='Could not submit: '+er.message}
 });
 
@@ -621,7 +645,8 @@ function route(){
   window.scrollTo(0,0);
 }
 window.addEventListener('hashchange', route);
-route(); loadPodium(); loadBoard(); loadMe(); loadFeed();
+route();
+connect().then(() => { loadPodium(); loadBoard(); loadMe(); loadFeed(); });
 }
 </script>
 </body>
